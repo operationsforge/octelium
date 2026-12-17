@@ -1002,3 +1002,35 @@ func TestKubeconfigTLSReferenceRotation(t *testing.T) {
 		})
 	}
 }
+
+func TestKubernetesClientServedSNI(t *testing.T) {
+	svc := &corev1.Service{Spec: &corev1.Service_Spec{
+		Mode: corev1.Service_Spec_KUBERNETES,
+		Config: &corev1.Service_Spec_Config{Type: &corev1.Service_Spec_Config_Kubernetes_{
+			Kubernetes: &corev1.Service_Spec_Config_Kubernetes{
+				Type: &corev1.Service_Spec_Config_Kubernetes_BearerToken_{
+					BearerToken: &corev1.Service_Spec_Config_Kubernetes_BearerToken{},
+				},
+			},
+		}},
+	}}
+
+	got, err := GetClientTLSCfg(t.Context(), svc, nil, nil, &loadbalancer.Upstream{
+		URL:     &url.URL{Scheme: "https", Host: "kubernetes.default.svc:443"},
+		Host:    "fdee:5f33::1:0:0:8575",
+		SNIHost: "kubernetes.default.svc",
+		IsUser:  true,
+	})
+	require.Nil(t, err)
+	if assert.NotNil(t, got) {
+		assert.Equal(t, "kubernetes.default.svc", got.ServerName)
+	}
+
+	got, err = GetClientTLSCfg(t.Context(), svc, nil, nil, &loadbalancer.Upstream{
+		URL: &url.URL{Scheme: "https", Host: "10.100.0.1:443"},
+	})
+	require.Nil(t, err)
+	if assert.NotNil(t, got) {
+		assert.Equal(t, "", got.ServerName)
+	}
+}
